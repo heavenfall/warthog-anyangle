@@ -1,0 +1,6 @@
+[submodule "extern/warthog-core"]
+	path = extern/warthog-core
+	url = https://github.com/ShortestPathLab/warthog-core.git
+[submodule "extern/warthog-jps"]
+	path = extern/warthog-jps
+	url = https://github.com/ShortestPathLab/warthog-jps.git
