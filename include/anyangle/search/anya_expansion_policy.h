@@ -97,9 +97,8 @@ class anya_expansion_policy : public anya_expansion_policy_base
 	    warthog::search::search_problem_instance* pi) override;
 };
 
-template<typename JpsJump>
 void
-jps_expansion_policy<JpsJump>::expand(
+anya_expansion_policy::expand(
     warthog::search::search_node* current,
     warthog::search::search_problem_instance* instance)
 {
@@ -108,9 +107,8 @@ jps_expansion_policy<JpsJump>::expand(
 	
 }
 
-template<typename JpsJump>
 warthog::search::search_node*
-jps_expansion_policy<JpsJump>::generate_start_node(
+anya_expansion_policy::generate_start_node(
     warthog::search::search_problem_instance* pi)
 {
 	uint32_t max_id = map_->width() * map_->height();
@@ -125,9 +123,9 @@ jps_expansion_policy<JpsJump>::generate_start_node(
 	return generate(padded_id);
 }
 
-template<typename JpsJump>
+
 warthog::search::search_node*
-jps_expansion_policy<JpsJump>::generate_target_node(
+anya_expansion_policy::generate_target_node(
     warthog::search::search_problem_instance* pi)
 {
 	uint32_t max_id = map_->width() * map_->height();
