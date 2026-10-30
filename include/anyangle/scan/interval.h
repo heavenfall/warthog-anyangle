@@ -16,45 +16,38 @@
 namespace anyangle::scan
 {
 
-struct CrossValue
-{
-	int64_t i;
-
-	constexpr bool is_cw() const noexcept
-	{
-		return i > 0;
-	}
-	constexpr bool is_aw() const noexcept
-	{
-		return i < 0;
-	}
-	constexpr bool is_co() const noexcept
-	{
-		return i == 0;
-	}
-};
-
-constexpr CrossValue cross(grid::spoint a, grid::spoint b) noexcept
-{
-	return CrossValue{ static_cast<int64_t>(a.x) * static_cast<int64_t>(b.y) - static_cast<int64_t>(b.x) * static_cast<int64_t>(a.y) };
-}
-constexpr CrossValue cross(grid::point r, grid::point a, grid::point b) noexcept
-{
-	auto sa = point_signed_diff(a, r);
-	auto sb = point_signed_diff(b, r);
-	return CrossValue{ static_cast<int64_t>(sa.first) * static_cast<int64_t>(sb.second) - static_cast<int64_t>(sb.first) * static_cast<int64_t>(sa.second) };
-}
-
 struct IntervalSector
 {
 	grid::point root;
 	grid::spoint left;
 	grid::spoint right;
+	uint16_t depth;
+	uint16_t flags;
+
+	enum Flags : uint16_t
+	{
+		d_NORTH = 0,
+		d_SOUTH = 1,
+		b_NW = 0b0001 << 1,
+		b_NE = 0b0010 << 1,
+		b_SW = 0b0100 << 1,
+		b_EW = 0b1000 << 1,
+	};
 
 	constexpr bool is_root() const noexcept
 	{
-		return std::bit_cast<uint32_t>(left) == 0;
+		return depth == 0;
 	}
+
+	constexpr bool is_south() const noexcept
+	{
+		return flags & d_SOUTH;
+	}
+
+	// constexpr bool is_east() const noexcept
+	// {
+	// 	return flags & (b_NW | b_SW)
+	// }
 };
 
 struct Interval
@@ -283,10 +276,10 @@ struct IntervalScanner
 	warthog::domain::gridmap::bittable grid;
 	IntervalSector region;
 	
-	template <bool South>
-	IntervalScannerIterate start_scan(IntervalRegion interval)
+	template <bool East>
+	void scan_init_root(IntervalSector interval)
 	{
-		IntervalScannerIterate it;
+
 		auto idloc = grid.id_split(grid.xy_to_id(interval.root.x, interval.root.y - (South:0:1)));
 		assert(id.second == 0);
 		it.loc.setup(grid.data() + idloc.first);
