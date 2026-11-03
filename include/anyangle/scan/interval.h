@@ -16,22 +16,27 @@
 namespace anyangle::scan
 {
 
-struct IntervalSector
+/// @brief the interval quadrant class, used to progress search
+///
+/// Stores the root and interval information.
+/// This can be used to find successors.
+struct IntervalQuadrant
 {
-	grid::point root;
-	grid::spoint left;
-	grid::spoint right;
-	uint16_t depth;
-	uint16_t flags;
+	grid::point root; ///< the root coordinate
+	grid::point vert; ///< interval out from vert (N/S) coord on grid
+	grid::point hori; ///< interval out from hori (E/W) coord on grid
+	uint16_t depth; ///< how many rows N/S the interval is located on
+	uint16_t flags; ///< determine which quadrant interval is in
 
 	enum Flags : uint16_t
 	{
-		d_NORTH = 0,
-		d_SOUTH = 1,
-		b_NW = 0b0001 << 1,
-		b_NE = 0b0010 << 1,
-		b_SW = 0b0100 << 1,
-		b_EW = 0b1000 << 1,
+		f_SOUTH = 0b01,
+		f_EAST  = 0b10,
+		q_NE    = f_EAST,
+		q_SE    = f_SOUTH | f_EAST,
+		q_NW    = 0,
+		q_SW    = f_SOUTH,
+		q_MASK  = 0b11,
 	};
 
 	constexpr bool is_root() const noexcept
@@ -41,23 +46,12 @@ struct IntervalSector
 
 	constexpr bool is_south() const noexcept
 	{
-		return flags & d_SOUTH;
+		return flags & f_SOUTH;
 	}
 
-	// constexpr bool is_east() const noexcept
-	// {
-	// 	return flags & (b_NW | b_SW)
-	// }
-};
-
-struct Interval
-{
-	IntervalSector sector; ///< the sector of the interval
-	int16_t delta_y; ///< how far interval is from root
-
-	constexpr bool is_rooted() const noexcept
+	constexpr bool is_east() const noexcept
 	{
-		return delta_y == 0;
+		return flags & f_EAST;
 	}
 };
 
@@ -71,6 +65,10 @@ enum class ray_result : uint8_t
 constexpr bool is_blocked(ray_result r) noexcept
 {
 	return (static_cast<uint8_t>(r) & 0b10) != 0;
+}
+constexpr bool is_south(ray_result r) noexcept
+{
+	return (static_cast<uint8_t>(r) & 0b01) != 0;
 }
 
 template <bool East>
@@ -273,36 +271,53 @@ struct ray_hori_adv
 
 struct IntervalScanner
 {
-	warthog::domain::gridmap::bittable grid;
-	IntervalSector region;
-	
-	template <bool East>
-	void scan_init_root(IntervalSector interval)
+	struct ScanSubInterval
 	{
+		grid::spoint32 left;
+		grid::spoint32 right;
+		int32_t depth;
+	};
+	struct RayResult
+	{
+		uint16_t trav;
+		uint16_t block;
+		ray_result block_r;
+	};
 
-		auto idloc = grid.id_split(grid.xy_to_id(interval.root.x, interval.root.y - (South:0:1)));
-		assert(id.second == 0);
-		it.loc.setup(grid.data() + idloc.first);
-		it.low_x = it.high_x = it.root_x = interval.root.x;
-		it.delta_y = 0;
-		it.angleLeft = angleLeft;
-		it.angleRight = angleRight;
-
-		// fix the angleLeft/Right when horizontal to be offset by vert 1
-		assert(angleLeft != grid::spoint{0,0});
-		assert((South && angleLeft.y >= 0) || (!South && angleLeft.y <= 0));
-		if (it.angleLeft.y == 0)
-			it.angleLeft = grid::point{0,(South:1:-1)};
-		assert(angleRight != grid::spoint{0,0});
-		assert((South && angleRight.y >= 0) || (!South && angleRight.y <= 0));
-		if (it.angleRight.y == 0)
-			it.angleRight = grid::point{static_cast<int16_t>(grid.width()),(South:1:-1)};
-
-		return it;
+	ScanSubInterval interval;
+	warthog::domain::gridmap_slider interval_grid;
+	warthog::domain::gridmap::bittable grid;
+	
+	void init_scan_root(IntervalQuadrant I)
+	{
+		// these left/right are accurate for east, swap for west
+		interval.left = static_cast<grid::point32>(I.vert) - static_cast<grid::point32>(I.root);
+		interval.right = static_cast<grid::point32>(I.hori) - static_cast<grid::point32>(I.root);
+		interval_grid = warthog::domain::gridmap_slider::from_bittable(grid, grid.xy_to_id(I.root.x, I.root.y));
+		if ((I.flags & IntervalQuadrant::f_SOUTH) == 0) { // north
+			interval_grid.invert_row_order();
+		}
+		if ((I.flags & IntervalQuadrant::f_EAST)) { // east
+			if (interval.right.y == 0) {
+				// horizontal ray
+				auto ray = shoot_ray_hori<true>();
+				assert(ray.trav >= 1);
+			}
+		} else {
+			std::swap(interval.left, interval.right);
+		}
 	}
 
 	template <bool East>
-	bool scan_horizontal()
+	RayResult shoot_ray_hori()
+	{
+		ray_hori_adv<East> ray;
+		ray.setup(interval_grid, !East);
+		RayResult res;
+		res.trav = ray.shoot_trav();
+		std::tie(res.block, res.block_r) = ray.shoot_turn();
+		return RayResult;
+	}
 };
 
 struct IntervalScannerIterate
